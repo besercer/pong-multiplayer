@@ -66,6 +66,18 @@ describe("ensureAnonymousSession", () => {
     expect(requests).toBe(1);
   });
 
+  it("gives up on a hanging check instead of blocking the connection", async () => {
+    vi.stubGlobal(
+      "fetch",
+      (_url: string, init?: RequestInit) =>
+        new Promise((_, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new Error("timeout")));
+        }),
+    );
+    const { ensureAnonymousSession } = await import("./use-websocket");
+    await expect(ensureAnonymousSession()).resolves.toBeUndefined();
+  });
+
   it("still creates a session when the browser refuses the tab lock", async () => {
     vi.stubGlobal("navigator", {
       locks: { request: () => Promise.reject(new Error("SecurityError")) },

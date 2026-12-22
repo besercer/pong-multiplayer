@@ -40,6 +40,8 @@ const LINGER_MS = 300;
 
 // ─── Anonymous Session ──────────────────────────────────────
 
+// A hanging request must neither block the connection nor other tabs
+const ANON_REQUEST_TIMEOUT_MS = 1500;
 const ANON_SESSION_LIFETIME_MS = 24 * 60 * 60 * 1000; // matches the cookie and Redis TTL
 
 let anonSession: Promise<void> | null = null;
@@ -75,7 +77,9 @@ async function withTabLock(task: () => Promise<void>): Promise<void> {
 async function requestAnonymousSession(): Promise<void> {
   try {
     // Check if session already exists
-    const check = await fetch("/api/auth/anonymous");
+    const check = await fetch("/api/auth/anonymous", {
+      signal: AbortSignal.timeout(ANON_REQUEST_TIMEOUT_MS),
+    });
     // On a server error the existing session may well be valid — keep it
     if (!check.ok) return;
     const { data } = await check.json();
@@ -84,7 +88,10 @@ async function requestAnonymousSession(): Promise<void> {
       return;
     }
     // Create new anonymous session
-    const created = await fetch("/api/auth/anonymous", { method: "POST" });
+    const created = await fetch("/api/auth/anonymous", {
+      method: "POST",
+      signal: AbortSignal.timeout(ANON_REQUEST_TIMEOUT_MS),
+    });
     if (created.ok) anonSessionExpiresAt = Date.now() + ANON_SESSION_LIFETIME_MS;
   } catch {
     // Non-blocking — WS will fall back to random UUID
