@@ -1,4 +1,5 @@
 import Redis from "ioredis";
+import { v4 as uuid } from "uuid";
 import { logger } from "./logger";
 
 // ─── Redis Client (Singleton) ───────────────────────────────
@@ -37,7 +38,10 @@ const ANON_SESSION_PREFIX = "anon:session:";
 const ANON_SESSION_TTL = 24 * 60 * 60; // 24 hours in seconds
 
 export interface AnonymousSession {
+  /** Secret: whoever knows it is this guest. Never send it to clients or log it. */
   sessionId: string;
+  /** Public identity, visible to every other player. */
+  playerId: string;
   displayName: string;
   createdAt: number;
 }
@@ -49,6 +53,7 @@ export async function createAnonymousSession(
   const r = getRedis();
   const session: AnonymousSession = {
     sessionId,
+    playerId: uuid(),
     displayName,
     createdAt: Date.now(),
   };
@@ -71,7 +76,9 @@ export async function getAnonymousSession(
   if (!data) return null;
 
   try {
-    return JSON.parse(data) as AnonymousSession;
+    const session = JSON.parse(data) as Partial<AnonymousSession>;
+    // Sessions from before playerId existed have a publicly known sessionId
+    return session.playerId ? (session as AnonymousSession) : null;
   } catch {
     return null;
   }

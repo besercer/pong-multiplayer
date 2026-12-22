@@ -49,7 +49,7 @@ async function ensureAnonymousSession(): Promise<void> {
     // Check if session already exists
     const check = await fetch("/api/auth/anonymous");
     const { data } = await check.json();
-    if (data?.sessionId) {
+    if (data?.playerId) {
       anonSessionEnsured = true;
       return;
     }

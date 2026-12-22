@@ -32,7 +32,8 @@ We need a session system that:
 - **Storage:** PostgreSQL via Prisma (`users` table)
 
 ### Anonymous Users (Custom)
-- **Session ID:** UUID v4 (crypto.randomUUID(), 122 bits entropy)
+- **Session ID:** UUID v4 (crypto.randomUUID(), 122 bits entropy) — secret, only in the cookie and Redis
+- **Player ID:** separate UUID v4 — public, sent to other players; must never equal the session ID
 - **Cookie:** `pong-anon-session` — httpOnly, Secure, SameSite=Lax
 - **Storage:** Redis with 24h TTL (auto-cleanup)
 - **Display name:** Auto-generated `Guest-XXXX` (4 random hex chars)

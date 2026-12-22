@@ -51,8 +51,8 @@ sequenceDiagram
 
     Note over B,R: Anonymous Session Creation
     B->>N: POST /api/auth/anonymous<br/>{displayName}
-    N->>N: Generate session ID (UUID)
-    N->>R: SET session:{id} {displayName, createdAt}
+    N->>N: Generate secret session ID and public player ID (UUIDs)
+    N->>R: SET session:{id} {playerId, displayName, createdAt}
     R-->>N: OK
     N-->>B: Set-Cookie: pong-anon-session=sessionId
 
@@ -62,7 +62,7 @@ sequenceDiagram
     WS->>WS: Check connection limit
     WS->>WS: JWT decode fails (no auth cookie)
     WS->>R: GET session:{sessionId}
-    R-->>WS: {displayName, createdAt}
+    R-->>WS: {playerId, displayName, createdAt}
     WS-->>B: system:connected {playerId, displayName, isAnonymous: true}
 ```
 

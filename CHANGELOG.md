@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A landing page that plays Pong with itself (#276)**: The start page is now a real arcade attract mode — a self-playing match with glowing paddles, ball trail and pixel scoreboards runs behind the title, complete with blinking "PRESS START", a scrolling marquee of everything the game offers, and a bento-style feature grid where every card carries its own neon accent. Motion pauses for players who prefer reduced motion.
 - **Polygon bots are easier to tell apart (#274)**: AI players now get their own paddle color and a numbered name (e.g. "Bot 3 (Medium)"). Two white bot paddles meeting at a polygon corner used to look like one bent paddle.
 
+### Security
+- **Guest identities can no longer be taken over**: The player ID that everyone in a room can see used to be the guest's secret session cookie as well, so anyone could copy it and continue as that guest. The two are now separate. Existing guest sessions are renewed once.
+
 ### Fixed
 - **Quick-match rooms can actually start now (#281)**: "Start with 4 bots" in a polygon quick-match room did nothing — the room could never begin and gave no feedback. 2v2 quick-match games silently started with empty paddle slots after the 15-second wait, and two players searching a 1v1 quick match could never meet — each always ended up against the AI. Starting with bots now always works, the start button shows a pending state, and if starting fails you see a clear translated message instead of a dead button.
 - **You now know when you're out (#275)**: Getting eliminated in polygon mode shows a clear "You're out — spectating" banner with a way back to the lobby, and elimination announcements are translated. The "my paddle" highlight also no longer jumps onto a bot after the polygon reshapes — your side is tracked live from the game state.

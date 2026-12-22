@@ -65,7 +65,7 @@ export async function POST(request: Request) {
     const response = NextResponse.json(
       {
         data: {
-          sessionId: session.sessionId,
+          playerId: session.playerId,
           displayName: session.displayName,
           createdAt: session.createdAt,
         },
@@ -119,7 +119,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       data: {
-        sessionId: session.sessionId,
+        playerId: session.playerId,
         displayName: session.displayName,
         createdAt: session.createdAt,
       },

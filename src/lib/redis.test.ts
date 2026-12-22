@@ -32,6 +32,7 @@ describe("Redis Anonymous Session Helpers", () => {
 
     expect(session).toEqual({
       sessionId: "test-id-123",
+      playerId: expect.any(String),
       displayName: "SwiftFalcon42",
       createdAt: expect.any(Number),
     });
@@ -44,11 +45,30 @@ describe("Redis Anonymous Session Helpers", () => {
     );
   });
 
+  it("gives guests a public playerId that does not reveal the secret sessionId", async () => {
+    const { createAnonymousSession } = await import("./redis");
+
+    const session = await createAnonymousSession("secret-session", "SwiftFalcon42");
+
+    expect(session.playerId).toBeTruthy();
+    expect(session.playerId).not.toBe(session.sessionId);
+  });
+
+  it("rejects sessions stored before playerId existed", async () => {
+    const { getAnonymousSession } = await import("./redis");
+    mockRedisInstance.get.mockResolvedValue(
+      JSON.stringify({ sessionId: "old", displayName: "Old", createdAt: 1 }),
+    );
+
+    expect(await getAnonymousSession("old")).toBeNull();
+  });
+
   it("getAnonymousSession returns session from Redis", async () => {
     const { getAnonymousSession } = await import("./redis");
 
     const storedSession = {
       sessionId: "test-id-456",
+      playerId: "player-456",
       displayName: "DarkNinja99",
       createdAt: 1700000000000,
     };
