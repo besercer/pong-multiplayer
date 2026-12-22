@@ -40,15 +40,20 @@ const LINGER_MS = 300;
 
 // ─── Anonymous Session ──────────────────────────────────────
 
+const ANON_SESSION_LIFETIME_MS = 24 * 60 * 60 * 1000; // matches the cookie and Redis TTL
+
 let anonSession: Promise<void> | null = null;
+let anonSessionExpiresAt = 0;
 
 /**
  * Ensure anonymous session cookie exists before WS connects.
  * Parallel callers share one request, and tabs take turns: a second POST would
  * replace the cookie, and with it the player's identity, after the socket is
- * already open. Every new connect checks again because sessions expire.
+ * already open. A known session is not checked again until it expires, so that
+ * reconnects stay within the server's grace period.
  */
 export function ensureAnonymousSession(): Promise<void> {
+  if (Date.now() < anonSessionExpiresAt) return Promise.resolve();
   anonSession ??= withTabLock(requestAnonymousSession).finally(() => {
     anonSession = null;
   });
@@ -58,7 +63,13 @@ export function ensureAnonymousSession(): Promise<void> {
 async function withTabLock(task: () => Promise<void>): Promise<void> {
   // Web Locks are missing on insecure origins
   const locks = globalThis.navigator?.locks;
-  await (locks ? locks.request("pong-anon-session", task) : task());
+  if (!locks) return task();
+  try {
+    await locks.request("pong-anon-session", task);
+  } catch {
+    // Browsers may refuse the lock, e.g. when storage is blocked
+    await task();
+  }
 }
 
 async function requestAnonymousSession(): Promise<void> {
@@ -68,9 +79,13 @@ async function requestAnonymousSession(): Promise<void> {
     // On a server error the existing session may well be valid — keep it
     if (!check.ok) return;
     const { data } = await check.json();
-    if (data?.playerId) return;
+    if (data?.playerId) {
+      anonSessionExpiresAt = data.createdAt + ANON_SESSION_LIFETIME_MS;
+      return;
+    }
     // Create new anonymous session
-    await fetch("/api/auth/anonymous", { method: "POST" });
+    const created = await fetch("/api/auth/anonymous", { method: "POST" });
+    if (created.ok) anonSessionExpiresAt = Date.now() + ANON_SESSION_LIFETIME_MS;
   } catch {
     // Non-blocking — WS will fall back to random UUID
   }

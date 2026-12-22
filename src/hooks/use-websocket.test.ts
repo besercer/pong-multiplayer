@@ -1,26 +1,32 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 describe("ensureAnonymousSession", () => {
-  let session: { playerId: string } | null;
+  let session: { playerId: string; createdAt: number } | null;
+  let requests: number;
   let posts: number;
   let checkStatus: number;
 
   beforeEach(() => {
     vi.resetModules();
     session = null;
+    requests = 0;
     posts = 0;
     checkStatus = 200;
     vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
-      await new Promise((resolve) => setTimeout(resolve, 5));
+      requests++;
+      await Promise.resolve();
       if (init?.method === "POST") {
         posts++;
-        session = { playerId: `p${posts}` };
+        session = { playerId: `p${posts}`, createdAt: Date.now() };
         return Response.json({ data: session }, { status: 201 });
       }
       return Response.json({ data: session }, { status: checkStatus });
     });
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
 
   it("creates only one session for parallel callers", async () => {
     const { ensureAnonymousSession } = await import("./use-websocket");
@@ -43,11 +49,30 @@ describe("ensureAnonymousSession", () => {
   });
 
   it("renews a session that expired while the tab stayed open", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     const { ensureAnonymousSession } = await import("./use-websocket");
     await ensureAnonymousSession();
     session = null;
+    vi.setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
     await ensureAnonymousSession();
     expect(posts).toBe(2);
+  });
+
+  it("reconnects without asking the server about a known session", async () => {
+    session = { playerId: "known", createdAt: Date.now() };
+    const { ensureAnonymousSession } = await import("./use-websocket");
+    await ensureAnonymousSession();
+    await ensureAnonymousSession();
+    expect(requests).toBe(1);
+  });
+
+  it("still creates a session when the browser refuses the tab lock", async () => {
+    vi.stubGlobal("navigator", {
+      locks: { request: () => Promise.reject(new Error("SecurityError")) },
+    });
+    const { ensureAnonymousSession } = await import("./use-websocket");
+    await ensureAnonymousSession();
+    expect(posts).toBe(1);
   });
 
   it("keeps the current session when the check fails on the server", async () => {
