@@ -40,24 +40,32 @@ const LINGER_MS = 300;
 
 // ─── Anonymous Session ──────────────────────────────────────
 
-let anonSessionEnsured = false;
+let anonSession: Promise<void> | null = null;
 
-/** Ensure anonymous session cookie exists before WS connects. */
-async function ensureAnonymousSession(): Promise<void> {
-  if (anonSessionEnsured) return;
+/**
+ * Ensure anonymous session cookie exists before WS connects.
+ * Callers share one request: a second POST would replace the cookie, and with it
+ * the player's identity, after the socket is already open.
+ */
+export function ensureAnonymousSession(): Promise<void> {
+  anonSession ??= requestAnonymousSession().then((ok) => {
+    if (!ok) anonSession = null; // retry on the next connect
+  });
+  return anonSession;
+}
+
+async function requestAnonymousSession(): Promise<boolean> {
   try {
     // Check if session already exists
     const check = await fetch("/api/auth/anonymous");
     const { data } = await check.json();
-    if (data?.playerId) {
-      anonSessionEnsured = true;
-      return;
-    }
+    if (data?.playerId) return true;
     // Create new anonymous session
-    await fetch("/api/auth/anonymous", { method: "POST" });
-    anonSessionEnsured = true;
+    const created = await fetch("/api/auth/anonymous", { method: "POST" });
+    return created.ok;
   } catch {
     // Non-blocking — WS will fall back to random UUID
+    return false;
   }
 }
 

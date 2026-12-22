@@ -84,7 +84,8 @@ export async function POST(request: Request) {
     return response;
   } catch (err) {
     const requestId = generateRequestId();
-    logger.error({ requestId, err }, "Anonymous session creation failed");
+    // Message only: ioredis errors carry the command, and with it the secret session ID
+    logger.error({ requestId, err: (err as Error).message }, "Anonymous session creation failed");
     return NextResponse.json(
       { error: "Internal server error", requestId },
       { status: 500 },
@@ -126,7 +127,8 @@ export async function GET(request: Request) {
     });
   } catch (err) {
     const requestId = generateRequestId();
-    logger.error({ requestId, err }, "Anonymous session check failed");
+    // Message only: ioredis errors carry the command, and with it the secret session ID
+    logger.error({ requestId, err: (err as Error).message }, "Anonymous session check failed");
     return NextResponse.json(
       { error: "Internal server error", requestId },
       { status: 500 },
