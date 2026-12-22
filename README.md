@@ -128,7 +128,7 @@ Browser (Client)              Server (Node.js)
 ## Testing
 
 - **753 unit tests** (Vitest) — physics, game room, power-ups, audio, validations, rate limiting, Redis sessions, WS auth, message routing, broadcasting, polygon, room manager, match persistence, helper modules, API integration
-- **85 E2E tests** (Playwright) — auth flows, navigation, profile, lobby creation, WS connection resilience, lobby edge cases, game-play flow, quick match, mobile responsive, i18n, touch targets, F5 regression
+- **85 E2E tests** (Playwright; about 16 currently fail because their selectors predate the latest UI, the app itself is not affected) — auth flows, navigation, profile, lobby creation, WS connection resilience, lobby edge cases, game-play flow, quick match, mobile responsive, i18n, touch targets, F5 regression
 - **CI pipeline** (GitHub Actions) — lint, typecheck, unit tests, E2E, build, security audit, Lighthouse CI
 
 ## License

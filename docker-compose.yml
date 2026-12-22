@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     ports:
       # Host port 5433 to avoid clashing with other local Postgres instances
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-pong}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pong_dev_password}
@@ -22,7 +22,7 @@ services:
     restart: unless-stopped
     ports:
       # Host port 6380 to avoid clashing with other local Redis instances
-      - "6380:6379"
+      - "127.0.0.1:6380:6379"
     command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
     volumes:
       - redisdata:/data

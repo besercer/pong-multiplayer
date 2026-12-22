@@ -60,7 +60,8 @@ describe.skipIf(!DB_AVAILABLE)("GET /api/leaderboard — integration", () => {
   });
 
   afterAll(async () => {
-    // Clean up in correct order (foreign keys)
+    // Without an id Prisma would drop the filter and wipe the whole table.
+    if (!matchId) return;
     await prisma.matchRound.deleteMany({ where: { matchId } });
     await prisma.matchPlayer.deleteMany({ where: { matchId } });
     await prisma.match.delete({ where: { id: matchId } });
