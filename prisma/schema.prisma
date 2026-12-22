@@ -1,0 +1,214 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Auth ────────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  displayName  String
+  paddleColor  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  matchPlayers MatchPlayer[]
+  ratings      PlayerRating[]
+  achievements UserAchievement[]
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  email     String
+  token     String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([token])
+  @@index([email])
+}
+
+// ─── Game ────────────────────────────────────────────────────
+
+model Match {
+  id           String      @id @default(cuid())
+  status       MatchStatus @default(WAITING)
+  scoreLimit   Int         @default(11)
+  gameMode     String?
+  createdAt    DateTime    @default(now())
+  startedAt    DateTime?
+  endedAt      DateTime?
+  totalRallies Int         @default(0)
+  durationMs   Int         @default(0)
+
+  players MatchPlayer[]
+  rounds  MatchRound[]
+
+  @@index([status])
+  @@index([createdAt])
+  @@index([gameMode])
+}
+
+model MatchRound {
+  id          String @id @default(cuid())
+  matchId     String
+  roundNumber Int
+  rallies     Int    @default(0)
+  durationMs  Int    @default(0)
+  scorerSide  String
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@index([matchId])
+}
+
+enum MatchStatus {
+  WAITING
+  PLAYING
+  FINISHED
+  ABANDONED
+}
+
+model MatchPlayer {
+  id          String  @id @default(cuid())
+  matchId     String
+  userId      String?
+  guestId     String?
+  displayName String
+  score       Int     @default(0)
+  isWinner    Boolean @default(false)
+  // ELO snapshot for rated matches (null = match was unrated), see ADR-0015
+  ratingBefore Int?
+  ratingAfter  Int?
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user  User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([matchId])
+  @@index([userId, isWinner])
+  @@index([guestId])
+}
+
+// ─── Replays (PONG-34, ADR-0017) ─────────────────────────────
+// 10Hz GameState snapshots, gzip-compressed JSON. 30-day retention
+// enforced on write. Rect modes only.
+
+model Replay {
+  id        String   @id @default(cuid())
+  matchId   String   @unique
+  version   Int      @default(1)
+  sizeBytes Int
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// ─── Tournaments (PONG-33, ADR-0016) ─────────────────────────
+// Orchestration is in-memory (TournamentManager) with DB write-through.
+// No resume across server restarts — OPEN/RUNNING are cancelled on boot.
+
+enum TournamentStatus {
+  OPEN
+  RUNNING
+  FINISHED
+  CANCELLED
+}
+
+enum TournamentMatchStatus {
+  PENDING
+  READY
+  PLAYING
+  DONE
+  WALKOVER
+}
+
+model Tournament {
+  id          String           @id @default(cuid())
+  name        String
+  size        Int // 4 or 8
+  status      TournamentStatus @default(OPEN)
+  createdById String // playerId (userId or guest session id)
+  winnerName  String?
+  createdAt   DateTime         @default(now())
+  startedAt   DateTime?
+  endedAt     DateTime?
+
+  participants TournamentParticipant[]
+  matches      TournamentMatch[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model TournamentParticipant {
+  id           String  @id @default(cuid())
+  tournamentId String
+  playerId     String // WS player id (userId for registered, session id for guests)
+  userId       String? // set for registered players
+  displayName  String
+  seed         Int
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  @@unique([tournamentId, playerId])
+  @@index([tournamentId])
+}
+
+model TournamentMatch {
+  id           String                @id @default(cuid())
+  tournamentId String
+  round        Int // 1 = first round
+  slot         Int // position within the round
+  p1PlayerId   String?
+  p2PlayerId   String?
+  winnerId     String? // playerId of the winner
+  roomId       String? // live GameRoom id while PLAYING
+  matchId      String? // persisted Match id when DONE
+  status       TournamentMatchStatus @default(PENDING)
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  @@unique([tournamentId, round, slot])
+  @@index([tournamentId])
+}
+
+// ─── Rating (ADR-0015) ───────────────────────────────────────
+
+// ─── Achievements (PONG-31) ──────────────────────────────────
+// The achievement catalog lives in code (src/server/game/achievements/);
+// only unlocks are persisted.
+
+model UserAchievement {
+  id            String   @id @default(cuid())
+  userId        String
+  achievementId String
+  unlockedAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+  @@index([userId])
+}
+
+model PlayerRating {
+  id          String   @id @default(cuid())
+  userId      String
+  mode        String   @default("1v1")
+  rating      Int      @default(1200)
+  peak        Int      @default(1200)
+  gamesPlayed Int      @default(0)
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, mode])
+  @@index([mode, rating])
+}

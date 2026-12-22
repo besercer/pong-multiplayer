@@ -1,0 +1,1846 @@
+asyncapi: 3.0.0
+info:
+  title: Pong Multiplayer WebSocket Protocol
+  version: 1.0.0
+  description: |
+    WebSocket protocol for real-time game communication.
+    Server runs on port 3001 (ws://host:3001).
+    Single connection per client, channels multiplexed via message type prefix.
+
+    ## Authentication
+    Clients authenticate during the WebSocket handshake by sending session cookies
+    in the HTTP Upgrade request headers. Server validates NextAuth JWT or Redis
+    anonymous session before accepting the connection.
+
+    ## Message Format
+    All messages are JSON-encoded UTF-8 strings.
+    ```json
+    { "type": "channel:event", "payload": { ... }, "timestamp": 1708876800000 }
+    ```
+
+servers:
+  development:
+    host: localhost:3001
+    protocol: ws
+    description: Development WebSocket server
+  production:
+    host: "{domain}:3001"
+    protocol: wss
+    description: Production WebSocket server (TLS via reverse proxy)
+
+channels:
+  # ── Lobby Channel ─────────────────────────────────────
+  lobby:
+    address: /
+    description: |
+      Lobby updates. All connected clients receive room lifecycle events.
+      Clients subscribe on connection. No explicit subscribe message needed.
+    messages:
+      lobbySubscribe:
+        $ref: "#/components/messages/LobbySubscribe"
+      lobbyUnsubscribe:
+        $ref: "#/components/messages/LobbyUnsubscribe"
+      roomCreate:
+        $ref: "#/components/messages/RoomCreate"
+      roomCreated:
+        $ref: "#/components/messages/RoomCreated"
+      roomUpdated:
+        $ref: "#/components/messages/RoomUpdated"
+      roomDeleted:
+        $ref: "#/components/messages/RoomDeleted"
+      roomStarted:
+        $ref: "#/components/messages/RoomStarted"
+
+  # ── Game Channel ──────────────────────────────────────
+  game:
+    address: /
+    description: |
+      Game state synchronization for a specific room.
+      Client joins game channel when entering a match.
+      Server sends state at 60 Hz. Client sends inputs on change.
+    messages:
+      gameJoin:
+        $ref: "#/components/messages/GameJoin"
+      gameLeave:
+        $ref: "#/components/messages/GameLeave"
+      playerInput:
+        $ref: "#/components/messages/PlayerInput"
+      gameState:
+        $ref: "#/components/messages/GameState"
+      gameCountdown:
+        $ref: "#/components/messages/GameCountdown"
+      gameScore:
+        $ref: "#/components/messages/GameScore"
+      gameOver:
+        $ref: "#/components/messages/GameOver"
+      gamePaused:
+        $ref: "#/components/messages/GamePaused"
+      gameRoomUpdated:
+        $ref: "#/components/messages/GameRoomUpdated"
+      gameSpectate:
+        $ref: "#/components/messages/GameSpectate"
+      gameForceStart:
+        $ref: "#/components/messages/GameForceStart"
+      gamePaddleColor:
+        $ref: "#/components/messages/GamePaddleColor"
+      gameRematchVote:
+        $ref: "#/components/messages/GameRematchVote"
+      gameRematchStatus:
+        $ref: "#/components/messages/GameRematchStatus"
+      gameRematchStart:
+        $ref: "#/components/messages/GameRematchStart"
+      gameSwapSlot:
+        $ref: "#/components/messages/GameSwapSlot"
+      gameSlotChanged:
+        $ref: "#/components/messages/GameSlotChanged"
+      gameMatchSaved:
+        $ref: "#/components/messages/GameMatchSaved"
+      gameSpectatorCount:
+        $ref: "#/components/messages/GameSpectatorCount"
+      # Polygon mode messages (server → client)
+      gamePolygonJoined:
+        $ref: "#/components/messages/GamePolygonJoined"
+      gamePolygonState:
+        $ref: "#/components/messages/GamePolygonState"
+      gamePolygonElimination:
+        $ref: "#/components/messages/GamePolygonElimination"
+      gamePolygonOver:
+        $ref: "#/components/messages/GamePolygonOver"
+
+  # ── Chat Channel ──────────────────────────────────────
+  chat:
+    address: /
+    description: |
+      In-game chat between two players in a match room.
+      Messages are ephemeral — not persisted to database.
+    messages:
+      chatSend:
+        $ref: "#/components/messages/ChatSend"
+      chatMessage:
+        $ref: "#/components/messages/ChatMessage"
+
+  # ── Matchmaking Channel ───────────────────────────────
+  matchmaking:
+    address: /
+    description: |
+      Quick match flow. Client sends quickMatch to enter matchmaking queue.
+      Server responds with matched (room found/created) and optionally aiStart (AI fallback).
+    messages:
+      quickMatch:
+        $ref: "#/components/messages/MatchmakingQuickMatch"
+      cancel:
+        $ref: "#/components/messages/MatchmakingCancel"
+      matched:
+        $ref: "#/components/messages/MatchmakingMatched"
+      searching:
+        $ref: "#/components/messages/MatchmakingSearching"
+      aiStart:
+        $ref: "#/components/messages/MatchmakingAiStart"
+
+  # ── System Channel ────────────────────────────────────
+  system:
+    address: /
+    description: |
+      System-level messages: connection lifecycle, errors, ping/pong.
+    messages:
+      connectionAck:
+        $ref: "#/components/messages/ConnectionAck"
+      errorMessage:
+        $ref: "#/components/messages/ErrorMessage"
+      ping:
+        $ref: "#/components/messages/Ping"
+      pong:
+        $ref: "#/components/messages/Pong"
+
+operations:
+  # Client → Server
+  sendLobbySubscribe:
+    action: send
+    channel:
+      $ref: "#/channels/lobby"
+    messages:
+      - $ref: "#/channels/lobby/messages/lobbySubscribe"
+  sendLobbyUnsubscribe:
+    action: send
+    channel:
+      $ref: "#/channels/lobby"
+    messages:
+      - $ref: "#/channels/lobby/messages/lobbyUnsubscribe"
+  sendGameJoin:
+    action: send
+    channel:
+      $ref: "#/channels/game"
+    messages:
+      - $ref: "#/channels/game/messages/gameJoin"
+  sendGameLeave:
+    action: send
+    channel:
+      $ref: "#/channels/game"
+    messages:
+      - $ref: "#/channels/game/messages/gameLeave"
+  sendPlayerInput:
+    action: send
+    channel:
+      $ref: "#/channels/game"
+    messages:
+      - $ref: "#/channels/game/messages/playerInput"
+  sendChatMessage:
+    action: send
+    channel:
+      $ref: "#/channels/chat"
+    messages:
+      - $ref: "#/channels/chat/messages/chatSend"
+  sendPing:
+    action: send
+    channel:
+      $ref: "#/channels/system"
+    messages:
+      - $ref: "#/channels/system/messages/ping"
+  sendQuickMatch:
+    action: send
+    channel:
+      $ref: "#/channels/matchmaking"
+    messages:
+      - $ref: "#/channels/matchmaking/messages/quickMatch"
+  sendMatchmakingCancel:
+    action: send
+    channel:
+      $ref: "#/channels/matchmaking"
+    messages:
+      - $ref: "#/channels/matchmaking/messages/cancel"
+
+  # Server → Client
+  receiveRoomCreated:
+    action: receive
+    channel:
+      $ref: "#/channels/lobby"
+    messages:
+      - $ref: "#/channels/lobby/messages/roomCreated"
+  receiveRoomUpdated:
+    action: receive
+    channel:
+      $ref: "#/channels/lobby"
+    messages:
+      - $ref: "#/channels/lobby/messages/roomUpdated"
+  receiveRoomDeleted:
+    action: receive
+    channel:
+      $ref: "#/channels/lobby"
+    messages:
+      - $ref: "#/channels/lobby/messages/roomDeleted"
+  receiveRoomStarted:
+    action: receive
+    channel:
+      $ref: "#/channels/lobby"
+    messages:
+      - $ref: "#/channels/lobby/messages/roomStarted"
+  receiveGameState:
+    action: receive
+    channel:
+      $ref: "#/channels/game"
+    messages:
+      - $ref: "#/channels/game/messages/gameState"
+  receiveCountdown:
+    action: receive
+    channel:
+      $ref: "#/channels/game"
+    messages:
+      - $ref: "#/channels/game/messages/gameCountdown"
+  receiveScore:
+    action: receive
+    channel:
+      $ref: "#/channels/game"
+    messages:
+      - $ref: "#/channels/game/messages/gameScore"
+  receiveGameOver:
+    action: receive
+    channel:
+      $ref: "#/channels/game"
+    messages:
+      - $ref: "#/channels/game/messages/gameOver"
+  receiveChatMessage:
+    action: receive
+    channel:
+      $ref: "#/channels/chat"
+    messages:
+      - $ref: "#/channels/chat/messages/chatMessage"
+  receiveConnectionAck:
+    action: receive
+    channel:
+      $ref: "#/channels/system"
+    messages:
+      - $ref: "#/channels/system/messages/connectionAck"
+  receiveError:
+    action: receive
+    channel:
+      $ref: "#/channels/system"
+    messages:
+      - $ref: "#/channels/system/messages/errorMessage"
+  receivePong:
+    action: receive
+    channel:
+      $ref: "#/channels/system"
+    messages:
+      - $ref: "#/channels/system/messages/pong"
+  receiveMatchmakingMatched:
+    action: receive
+    channel:
+      $ref: "#/channels/matchmaking"
+    messages:
+      - $ref: "#/channels/matchmaking/messages/matched"
+  receiveMatchmakingSearching:
+    action: receive
+    channel:
+      $ref: "#/channels/matchmaking"
+    messages:
+      - $ref: "#/channels/matchmaking/messages/searching"
+  receiveMatchmakingAiStart:
+    action: receive
+    channel:
+      $ref: "#/channels/matchmaking"
+    messages:
+      - $ref: "#/channels/matchmaking/messages/aiStart"
+
+  # Polygon mode (server → client)
+  receivePolygonJoined:
+    action: receive
+    channel:
+      $ref: "#/channels/game"
+    messages:
+      - $ref: "#/channels/game/messages/gamePolygonJoined"
+  receivePolygonState:
+    action: receive
+    channel:
+      $ref: "#/channels/game"
+    messages:
+      - $ref: "#/channels/game/messages/gamePolygonState"
+  receivePolygonElimination:
+    action: receive
+    channel:
+      $ref: "#/channels/game"
+    messages:
+      - $ref: "#/channels/game/messages/gamePolygonElimination"
+  receivePolygonOver:
+    action: receive
+    channel:
+      $ref: "#/channels/game"
+    messages:
+      - $ref: "#/channels/game/messages/gamePolygonOver"
+
+components:
+  messages:
+    # ── System Messages ─────────────────────────────────
+    ConnectionAck:
+      name: system:connected
+      title: Connection acknowledged
+      summary: Sent by server after successful WebSocket handshake and auth validation
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "system:connected"
+          payload:
+            type: object
+            required: [playerId, displayName, isAnonymous]
+            properties:
+              playerId:
+                type: string
+              displayName:
+                type: string
+              isAnonymous:
+                type: boolean
+              serverTime:
+                type: integer
+                description: Server timestamp (ms) for clock sync
+
+    ErrorMessage:
+      name: system:error
+      title: Error message
+      summary: Server-sent error notification
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "system:error"
+          payload:
+            type: object
+            required: [code, message]
+            properties:
+              code:
+                type: string
+                enum:
+                  - AUTH_FAILED
+                  - ROOM_NOT_FOUND
+                  - ROOM_FULL
+                  - INVALID_MESSAGE
+                  - INVALID_PAYLOAD
+                  - UNKNOWN_MESSAGE
+                  - CANNOT_START
+                  - NOT_CREATOR
+                  - RATE_LIMITED
+                  - INTERNAL_ERROR
+                  - SERVER_SHUTDOWN
+              message:
+                type: string
+
+    Ping:
+      name: system:ping
+      title: Client ping
+      summary: Client sends ping for latency measurement
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "system:ping"
+          payload:
+            type: object
+            required: [timestamp]
+            properties:
+              timestamp:
+                type: integer
+                description: Client timestamp (ms)
+
+    Pong:
+      name: system:pong
+      title: Server pong
+      summary: Server responds to client ping
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "system:pong"
+          payload:
+            type: object
+            required: [clientTimestamp, serverTimestamp]
+            properties:
+              clientTimestamp:
+                type: integer
+                description: Echoed client timestamp
+              serverTimestamp:
+                type: integer
+                description: Server timestamp for clock sync
+
+    # ── Lobby Messages ──────────────────────────────────
+    LobbySubscribe:
+      name: lobby:subscribe
+      title: Subscribe to lobby updates
+      summary: Client requests lobby room updates
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type:
+            type: string
+            const: "lobby:subscribe"
+
+    LobbyUnsubscribe:
+      name: lobby:unsubscribe
+      title: Unsubscribe from lobby updates
+      summary: Client stops receiving lobby updates (e.g., when entering a game)
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type:
+            type: string
+            const: "lobby:unsubscribe"
+
+    RoomCreated:
+      name: lobby:room:created
+      title: Room created
+      summary: A new room was created in the lobby
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "lobby:room:created"
+          payload:
+            $ref: "#/components/schemas/RoomInfo"
+
+    RoomUpdated:
+      name: lobby:room:updated
+      title: Room updated
+      summary: A room's status or player info changed
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "lobby:room:updated"
+          payload:
+            $ref: "#/components/schemas/RoomInfo"
+
+    RoomDeleted:
+      name: lobby:room:deleted
+      title: Room deleted
+      summary: A room was removed from the lobby
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "lobby:room:deleted"
+          payload:
+            type: object
+            required: [roomId]
+            properties:
+              roomId:
+                type: string
+                format: uuid
+
+    RoomStarted:
+      name: lobby:room:started
+      title: Game started in room
+      summary: A room transitioned from waiting to playing
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "lobby:room:started"
+          payload:
+            type: object
+            required: [roomId]
+            properties:
+              roomId:
+                type: string
+                format: uuid
+
+    # ── Game Messages ───────────────────────────────────
+    GameJoin:
+      name: game:join
+      title: Join game room
+      summary: Client joins a specific game room for state sync
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:join"
+          payload:
+            type: object
+            required: [roomId]
+            properties:
+              roomId:
+                type: string
+                format: uuid
+
+    GameLeave:
+      name: game:leave
+      title: Leave game room
+      summary: Client leaves a game room
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:leave"
+          payload:
+            type: object
+            required: [roomId]
+            properties:
+              roomId:
+                type: string
+                format: uuid
+
+    PlayerInput:
+      name: game:input
+      title: Player input
+      summary: Client sends paddle movement input
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:input"
+          payload:
+            type: object
+            required: [direction, tick]
+            properties:
+              direction:
+                type: string
+                enum: [up, down, none]
+              tick:
+                type: integer
+                description: Client tick number for reconciliation
+              sprint:
+                type: boolean
+                description: "Spacebar sprint (1.8x paddle speed)"
+              targetY:
+                type: number
+                minimum: 0
+                maximum: 1
+                description: "Mouse control: direct Y target position (normalized)"
+
+    GameState:
+      name: game:state
+      title: Authoritative game state
+      summary: Server broadcasts full game state at 60 Hz
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:state"
+          payload:
+            $ref: "#/components/schemas/GameStatePayload"
+
+    GameCountdown:
+      name: game:countdown
+      title: Pre-game countdown
+      summary: Countdown before match starts (3, 2, 1, GO)
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:countdown"
+          payload:
+            type: object
+            required: [seconds]
+            properties:
+              seconds:
+                type: integer
+                description: "Seconds remaining (3, 2, 1, 0=GO)"
+
+    GameScore:
+      name: game:score
+      title: Score update
+      summary: Sent when a point is scored
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:score"
+          payload:
+            type: object
+            required: [left, right, scorer]
+            properties:
+              left:
+                type: integer
+              right:
+                type: integer
+              scorer:
+                type: string
+                enum: [left, right]
+
+    GameOver:
+      name: game:over
+      title: Game over
+      summary: Match has ended, winner determined
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:over"
+          payload:
+            type: object
+            required: [winner, finalScore, duration]
+            properties:
+              winner:
+                type: string
+                enum: [left, right]
+              finalScore:
+                type: object
+                required: [left, right]
+                properties:
+                  left:
+                    type: integer
+                  right:
+                    type: integer
+              duration:
+                type: integer
+                description: Match duration in seconds
+              matchId:
+                type: string
+                description: Match result ID for reference
+
+    GamePaused:
+      name: game:paused
+      title: Game paused
+      summary: Game paused (opponent disconnected, reconnection window)
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:paused"
+          payload:
+            type: object
+            required: [reason, resumeIn]
+            properties:
+              reason:
+                type: string
+                enum: [opponent_disconnected]
+              resumeIn:
+                type: integer
+                description: Seconds until auto-forfeit if not reconnected
+
+    # ── Chat Messages ───────────────────────────────────
+    ChatSend:
+      name: chat:send
+      title: Send chat message
+      summary: Client sends a chat message to opponent
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "chat:send"
+          payload:
+            type: object
+            required: [roomId, text]
+            properties:
+              roomId:
+                type: string
+                format: uuid
+              text:
+                type: string
+                maxLength: 200
+                description: "Max 200 chars, HTML-escaped server-side"
+
+    # ── Room Management Messages ─────────────────────────
+    RoomCreate:
+      name: room:create
+      title: Create game room
+      summary: Client creates a new game room via WebSocket
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "room:create"
+          payload:
+            type: object
+            required: [scoreLimit]
+            properties:
+              name:
+                type: string
+                maxLength: 50
+              scoreLimit:
+                type: integer
+                enum: [1, 3, 5, 7, 11, 21]
+                description: "Points to win for 1v1/2v2 (5/7/11/21). For polygon mode this is the elimination threshold and must be 1, 3, or 5."
+              gameMode:
+                type: string
+                enum: ["1v1", "2v2", "polygon"]
+                description: "Game mode (default: 1v1). AI fills empty slots via force-start."
+              maxPlayers:
+                type: integer
+                minimum: 3
+                maximum: 8
+                description: "Max players for polygon mode (3-8). Ignored for 1v1/2v2."
+              fieldSize:
+                type: string
+                enum: [standard, wide]
+              mapTheme:
+                type: string
+                enum: [classic, tennis, hockey, table-tennis, playground, party, space]
+              aiDifficulty:
+                type: string
+                enum: [easy, medium, hard]
+                default: medium
+                description: "AI difficulty for force-started slots (applies to all modes)"
+              teamVariant:
+                type: string
+                enum: [full-range, split-zone]
+              advancedMode:
+                type: boolean
+                description: "Enable power-ups (default: false)"
+
+    GameRoomUpdated:
+      name: game:roomUpdated
+      title: Room roster updated
+      summary: Server broadcasts updated room info when players join/leave/swap
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:roomUpdated"
+          payload:
+            $ref: "#/components/schemas/RoomInfo"
+
+    GameSpectate:
+      name: game:spectate
+      title: Spectate a game
+      summary: Client joins as spectator (read-only viewer)
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:spectate"
+          payload:
+            type: object
+            required: [roomId]
+            properties:
+              roomId:
+                type: string
+                format: uuid
+
+    GameForceStart:
+      name: room:forceStart
+      title: Force start game
+      summary: Room creator starts game (fills empty slots with AI up to desiredPlayers)
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "room:forceStart"
+          payload:
+            type: object
+            required: [roomId]
+            properties:
+              roomId:
+                type: string
+                format: uuid
+              desiredPlayers:
+                type: integer
+                minimum: 3
+                maximum: 8
+                description: "Target total player count (humans + bots). Defaults to maxPlayers."
+
+    GamePaddleColor:
+      name: game:paddleColor
+      title: Set paddle color
+      summary: Client changes their paddle color in waiting room
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:paddleColor"
+          payload:
+            type: object
+            required: [roomId, color]
+            properties:
+              roomId:
+                type: string
+                format: uuid
+              color:
+                type: string
+                pattern: "^#[0-9a-fA-F]{6}$"
+
+    GameRematchVote:
+      name: game:rematchVote
+      title: Rematch vote
+      summary: Client votes to accept or decline a rematch after game over
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:rematchVote"
+          payload:
+            type: object
+            required: [roomId, accept]
+            properties:
+              roomId:
+                type: string
+                format: uuid
+              accept:
+                type: boolean
+
+    GameRematchStatus:
+      name: game:rematchStatus
+      title: Rematch vote status
+      summary: Server broadcasts current rematch vote tally
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:rematchStatus"
+          payload:
+            type: object
+            required: [accepted, total, countdown, declined]
+            properties:
+              accepted:
+                type: integer
+              total:
+                type: integer
+              countdown:
+                type: integer
+                description: "Seconds remaining for rematch vote (15s timeout)"
+              declined:
+                type: boolean
+
+    GameRematchStart:
+      name: game:rematchStart
+      title: Rematch starting
+      summary: Server notifies all players that rematch is starting
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:rematchStart"
+          payload:
+            type: object
+
+    GameSwapSlot:
+      name: game:swapSlot
+      title: Swap slot (2v2)
+      summary: Client moves to a different empty slot in 2v2 waiting room
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:swapSlot"
+          payload:
+            type: object
+            required: [roomId, targetSlot]
+            properties:
+              roomId:
+                type: string
+                format: uuid
+              targetSlot:
+                type: string
+                enum: [leftBack, leftFront, rightFront, rightBack]
+
+    GameSlotChanged:
+      name: game:slotChanged
+      title: Slot changed confirmation
+      summary: Server confirms a player's slot swap
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:slotChanged"
+          payload:
+            type: object
+            required: [side, slot]
+            properties:
+              side:
+                type: string
+                enum: [left, right]
+              slot:
+                type: string
+                enum: [leftBack, leftFront, rightFront, rightBack]
+
+    GameMatchSaved:
+      name: game:matchSaved
+      title: Match result persisted
+      summary: Server confirms match result was saved to database
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:matchSaved"
+          payload:
+            type: object
+            required: [matchId]
+            properties:
+              matchId:
+                type: string
+              ratings:
+                type: array
+                description: Present only for rated 1v1 matches (ADR-0015)
+                items:
+                  type: object
+                  required: [playerId, displayName, before, after]
+                  properties:
+                    playerId:
+                      type: string
+                    displayName:
+                      type: string
+                    before:
+                      type: integer
+                    after:
+                      type: integer
+
+    AchievementUnlocked:
+      name: achievement:unlocked
+      title: Achievements unlocked
+      summary: Sent only to the player who unlocked achievements after a match (PONG-31)
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "achievement:unlocked"
+          payload:
+            type: object
+            required: [achievements]
+            properties:
+              achievements:
+                type: array
+                items:
+                  type: object
+                  required: [id, icon]
+                  properties:
+                    id:
+                      type: string
+                      description: Achievement id from the code catalog
+                    icon:
+                      type: string
+                      description: Emoji icon
+
+    GameSpectatorCount:
+      name: game:spectatorCount
+      title: Spectator count update
+      summary: Server broadcasts updated spectator count
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:spectatorCount"
+          payload:
+            type: object
+            required: [count]
+            properties:
+              count:
+                type: integer
+
+    # ── Polygon Mode Messages ──────────────────────────
+    GamePolygonJoined:
+      name: game:polygonJoined
+      title: Joined polygon room
+      summary: Server confirms player joined a polygon game room with assigned side
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:polygonJoined"
+          payload:
+            type: object
+            required: [roomId, sideIndex, room]
+            properties:
+              roomId:
+                type: string
+                format: uuid
+              sideIndex:
+                type: integer
+                minimum: 0
+                maximum: 7
+                description: "Assigned polygon side index (0-based)"
+              room:
+                $ref: "#/components/schemas/RoomInfo"
+
+    GamePolygonState:
+      name: game:polygonState
+      title: Polygon game state
+      summary: Server broadcasts polygon game state at 60 Hz (replaces game:state for polygon mode)
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:polygonState"
+          payload:
+            $ref: "#/components/schemas/PolygonGameStatePayload"
+
+    GamePolygonElimination:
+      name: game:polygonElimination
+      title: Player eliminated
+      summary: A player was eliminated from the polygon game (conceded too many goals)
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:polygonElimination"
+          payload:
+            type: object
+            required: [playerId, displayName, newSides]
+            properties:
+              playerId:
+                type: string
+              displayName:
+                type: string
+              newSides:
+                type: integer
+                minimum: 2
+                maximum: 8
+                description: "Number of polygon sides after reshaping"
+
+    GamePolygonOver:
+      name: game:polygonOver
+      title: Polygon game over
+      summary: Polygon game has ended — last player standing wins
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "game:polygonOver"
+          payload:
+            type: object
+            required: [winnerId, winnerName, eliminationOrder, duration, matchId, totalRallies]
+            properties:
+              winnerId:
+                type: string
+              winnerName:
+                type: string
+              eliminationOrder:
+                type: array
+                items:
+                  type: object
+                  required: [playerId, displayName, placement]
+                  properties:
+                    playerId:
+                      type: string
+                    displayName:
+                      type: string
+                    placement:
+                      type: integer
+                      description: "Final placement (1 = winner, 2 = runner-up, etc.)"
+              duration:
+                type: integer
+                description: "Match duration in seconds"
+              matchId:
+                type: string
+                description: "Match result ID for reference"
+              totalRallies:
+                type: integer
+                description: "Total rallies across all rounds"
+
+    ChatMessage:
+      name: chat:message
+      title: Chat message received
+      summary: Server relays chat message to both players
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "chat:message"
+          payload:
+            type: object
+            required: [roomId, senderId, senderName, text, timestamp]
+            properties:
+              roomId:
+                type: string
+                format: uuid
+              senderId:
+                type: string
+              senderName:
+                type: string
+              text:
+                type: string
+              timestamp:
+                type: integer
+                description: Server timestamp (ms)
+
+    # ── Matchmaking Messages ────────────────────────────
+    MatchmakingQuickMatch:
+      name: matchmaking:quickMatch
+      title: Request quick match
+      summary: Client enters matchmaking queue for a specific game mode
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "matchmaking:quickMatch"
+          payload:
+            type: object
+            required: [gameMode]
+            properties:
+              gameMode:
+                type: string
+                enum: ["ai", "1v1", "2v2", "polygon"]
+                description: "Game mode to matchmake for"
+
+    MatchmakingCancel:
+      name: matchmaking:cancel
+      title: Cancel matchmaking
+      summary: Client cancels pending matchmaking search
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type:
+            type: string
+            const: "matchmaking:cancel"
+
+    MatchmakingMatched:
+      name: matchmaking:matched
+      title: Match found
+      summary: Server confirms a room was found or created for the player
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "matchmaking:matched"
+          payload:
+            type: object
+            required: [roomId]
+            properties:
+              roomId:
+                type: string
+                format: uuid
+              isNewRoom:
+                type: boolean
+                description: "true if a new room was created, false if player joined existing"
+              aiStart:
+                type: boolean
+                description: "true for AI mode — game starts immediately with AI opponent"
+
+    MatchmakingSearching:
+      name: matchmaking:searching
+      title: Searching for opponent
+      summary: Server notifies client that it is waiting for a second player to join
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "matchmaking:searching"
+          payload:
+            type: object
+            required: [roomId]
+            properties:
+              roomId:
+                type: string
+                format: uuid
+              aiFallbackIn:
+                type: integer
+                description: "Seconds until AI fallback triggers (default 15)"
+
+    MatchmakingAiStart:
+      name: matchmaking:aiStart
+      title: AI fallback triggered
+      summary: No opponent found within timeout — AI opponent joins the room
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type:
+            type: string
+            const: "matchmaking:aiStart"
+          payload:
+            type: object
+            required: [roomId]
+            properties:
+              roomId:
+                type: string
+                format: uuid
+
+  # ── Shared Schemas ──────────────────────────────────
+    # ── Tournaments (PONG-33) ─────────────────────────────
+    TournamentCreate:
+      name: tournament:create
+      title: Create a tournament (client → server)
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type: { type: string, const: "tournament:create" }
+          payload:
+            type: object
+            required: [size]
+            properties:
+              name: { type: string, maxLength: 40 }
+              size: { type: integer, enum: [4, 8] }
+
+    TournamentJoinLeaveStart:
+      name: tournament:join | tournament:leave | tournament:start
+      title: Tournament membership actions (client → server)
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type: { type: string, enum: ["tournament:join", "tournament:leave", "tournament:start"] }
+          payload:
+            type: object
+            required: [tournamentId]
+            properties:
+              tournamentId: { type: string, format: uuid }
+
+    TournamentListSubscribe:
+      name: tournament:list | tournament:subscribe | tournament:unsubscribe
+      title: Tournament list + page subscription (client → server, empty payload)
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type: { type: string, enum: ["tournament:list", "tournament:subscribe", "tournament:unsubscribe"] }
+
+    TournamentState:
+      name: tournament:state
+      title: Full tournament state push (server → client)
+      summary: Sent to participants and subscribed viewers on every change
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type: { type: string, const: "tournament:state" }
+          payload:
+            type: object
+            required: [tournament]
+            properties:
+              tournament:
+                $ref: "#/components/schemas/TournamentDto"
+
+    TournamentMatchReady:
+      name: tournament:matchReady
+      title: A bracket match room is ready (server → the two players)
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type: { type: string, const: "tournament:matchReady" }
+          payload:
+            type: object
+            required: [tournamentId, roomId, round]
+            properties:
+              tournamentId: { type: string }
+              roomId: { type: string }
+              round: { type: integer }
+
+    TournamentFinished:
+      name: tournament:finished
+      title: Tournament decided (server → participants)
+      payload:
+        type: object
+        required: [type, payload]
+        properties:
+          type: { type: string, const: "tournament:finished" }
+          payload:
+            type: object
+            required: [tournamentId, winnerName]
+            properties:
+              tournamentId: { type: string }
+              winnerName: { type: string }
+
+  schemas:
+    RoomInfo:
+      type: object
+      required: [id, name, creatorId, creatorName, scoreLimit, gameMode, fieldSize, mapTheme, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        creatorId:
+          type: string
+        creatorName:
+          type: string
+        scoreLimit:
+          type: integer
+          enum: [1, 3, 5, 7, 11, 21]
+        gameMode:
+          type: string
+          enum: ["1v1", "2v2", "polygon"]
+        fieldSize:
+          type: string
+          enum: [standard, wide]
+        mapTheme:
+          type: string
+          enum: [classic, tennis, hockey, table-tennis, playground, party, space]
+        aiDifficulty:
+          type: string
+          enum: [easy, medium, hard]
+        teamVariant:
+          type: string
+          enum: [full-range, split-zone]
+        advancedMode:
+          type: boolean
+          description: "Power-ups enabled"
+        status:
+          type: string
+          enum: [waiting, playing, finished]
+        players:
+          type: object
+          properties:
+            left:
+              type: object
+              nullable: true
+              properties:
+                id:
+                  type: string
+                displayName:
+                  type: string
+                isAnonymous:
+                  type: boolean
+                paddleColor:
+                  type: string
+                  nullable: true
+            right:
+              type: object
+              nullable: true
+              properties:
+                id:
+                  type: string
+                displayName:
+                  type: string
+                isAnonymous:
+                  type: boolean
+                paddleColor:
+                  type: string
+                  nullable: true
+        teamPlayers:
+          type: array
+          description: "Only present for 2v2 mode"
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              displayName:
+                type: string
+              side:
+                type: string
+                enum: [left, right]
+              slot:
+                type: string
+                enum: [leftBack, leftFront, rightFront, rightBack]
+              paddleColor:
+                type: string
+                nullable: true
+        polygonPlayers:
+          type: array
+          description: "Only present for polygon mode"
+          items:
+            type: object
+            required: [id, displayName, sideIndex, isAnonymous]
+            properties:
+              id:
+                type: string
+              displayName:
+                type: string
+              sideIndex:
+                type: integer
+                minimum: 0
+                maximum: 7
+              isAnonymous:
+                type: boolean
+              paddleColor:
+                type: string
+                nullable: true
+        maxPlayers:
+          type: integer
+          minimum: 3
+          maximum: 8
+          description: "Only present for polygon mode"
+        spectatorCount:
+          type: integer
+        createdAt:
+          type: integer
+          description: Unix timestamp (ms)
+
+    GameStatePayload:
+      type: object
+      required: [phase, tick, ball, paddles, score]
+      properties:
+        phase:
+          type: string
+          enum: [countdown, playing, paused, finished]
+        tick:
+          type: integer
+          description: Server tick number (monotonically increasing)
+        ball:
+          type: object
+          required: [x, y, vx, vy, speed]
+          properties:
+            x:
+              type: number
+              minimum: 0
+              maximum: 1
+              description: "Normalized X position (0=left, 1=right)"
+            y:
+              type: number
+              minimum: 0
+              maximum: 1
+              description: "Normalized Y position (0=top, 1=bottom)"
+            vx:
+              type: number
+              description: X velocity
+            vy:
+              type: number
+              description: Y velocity
+            speed:
+              type: number
+              description: Current speed multiplier
+        paddles:
+          type: object
+          required: [left, right]
+          properties:
+            left:
+              type: object
+              required: [y, height]
+              properties:
+                y:
+                  type: number
+                  minimum: 0
+                  maximum: 1
+                height:
+                  type: number
+                  description: Paddle height (normalized)
+            right:
+              type: object
+              required: [y, height]
+              properties:
+                y:
+                  type: number
+                  minimum: 0
+                  maximum: 1
+                height:
+                  type: number
+        score:
+          type: object
+          required: [left, right, limit]
+          properties:
+            left:
+              type: integer
+            right:
+              type: integer
+            limit:
+              type: integer
+              enum: [5, 7, 11, 21]
+        countdown:
+          type: number
+          description: Countdown seconds remaining (0 when playing)
+        rallies:
+          type: integer
+          description: Rally count in current round
+        paddles2v2:
+          type: object
+          description: "Only present in 2v2 mode"
+          properties:
+            leftBack:
+              type: object
+              required: [y, height]
+              properties:
+                y:
+                  type: number
+                height:
+                  type: number
+            leftFront:
+              type: object
+              required: [y, height]
+              properties:
+                y:
+                  type: number
+                height:
+                  type: number
+            rightFront:
+              type: object
+              required: [y, height]
+              properties:
+                y:
+                  type: number
+                height:
+                  type: number
+            rightBack:
+              type: object
+              required: [y, height]
+              properties:
+                y:
+                  type: number
+                height:
+                  type: number
+        powerUps:
+          type: array
+          description: "Active power-ups on field (only in advancedMode)"
+          items:
+            type: object
+            required: [id, type, x, y, spawnedAt]
+            properties:
+              id:
+                type: string
+              type:
+                type: string
+                enum: [wide-paddle, shrink-opponent, speed-ball, slow-ball, shield, multi-ball]
+              x:
+                type: number
+                minimum: 0
+                maximum: 1
+              y:
+                type: number
+                minimum: 0
+                maximum: 1
+              spawnedAt:
+                type: number
+        activeEffects:
+          type: array
+          description: "Currently active power-up effects (only in advancedMode)"
+          items:
+            type: object
+            required: [type, playerId, side, expiresAt]
+            properties:
+              type:
+                type: string
+                enum: [wide-paddle, shrink-opponent, speed-ball, slow-ball, shield, multi-ball]
+              playerId:
+                type: string
+              side:
+                type: string
+                enum: [left, right]
+              expiresAt:
+                type: number
+        extraBalls:
+          type: array
+          description: "Additional balls from multi-ball power-up"
+          items:
+            type: object
+            required: [x, y, vx, vy, speed]
+            properties:
+              x:
+                type: number
+              y:
+                type: number
+              vx:
+                type: number
+              vy:
+                type: number
+              speed:
+                type: number
+        shields:
+          type: array
+          description: "Active shields on goal lines"
+          items:
+            type: object
+            required: [side, active]
+            properties:
+              side:
+                type: string
+                enum: [left, right]
+              active:
+                type: boolean
+
+    PolygonGameStatePayload:
+      type: object
+      description: "Game state for polygon mode (3-8 players, elimination-based)"
+      required: [phase, tick, ball, polygon, players, eliminationOrder, eliminationThreshold, countdown, rallies]
+      properties:
+        phase:
+          type: string
+          enum: [countdown, playing, paused, finished]
+        tick:
+          type: integer
+          description: Server tick number
+        ball:
+          type: object
+          required: [x, y, vx, vy, speed]
+          properties:
+            x:
+              type: number
+              description: "Normalized X (0-1)"
+            y:
+              type: number
+              description: "Normalized Y (0-1)"
+            vx:
+              type: number
+            vy:
+              type: number
+            speed:
+              type: number
+        polygon:
+          type: object
+          required: [sides, vertices, center, radius]
+          properties:
+            sides:
+              type: integer
+              minimum: 3
+              maximum: 8
+            vertices:
+              type: array
+              items:
+                type: object
+                required: [x, y]
+                properties:
+                  x:
+                    type: number
+                  y:
+                    type: number
+            center:
+              type: object
+              required: [x, y]
+              properties:
+                x:
+                  type: number
+                y:
+                  type: number
+            radius:
+              type: number
+        players:
+          type: array
+          items:
+            type: object
+            required: [playerId, displayName, sideIndex, paddlePos, paddleLength, goalsConceded, eliminated, paddleColor]
+            properties:
+              playerId:
+                type: string
+              displayName:
+                type: string
+              sideIndex:
+                type: integer
+                description: "Index of polygon side this player defends"
+              paddlePos:
+                type: number
+                minimum: 0
+                maximum: 1
+                description: "Paddle position along edge (0-1)"
+              paddleLength:
+                type: number
+                description: "Paddle length as fraction of side length"
+              goalsConceded:
+                type: integer
+              eliminated:
+                type: boolean
+              paddleColor:
+                type: string
+        eliminationOrder:
+          type: array
+          items:
+            type: string
+          description: "Player IDs in order of elimination"
+        eliminationThreshold:
+          type: integer
+          description: "Goals before a player is eliminated"
+        countdown:
+          type: number
+          description: "Countdown seconds remaining"
+        rallies:
+          type: integer
+          description: "Rally count"
+        powerUps:
+          type: array
+          description: "Active power-ups (only in advancedMode)"
+          items:
+            type: object
+            required: [id, type, x, y, spawnedAt]
+            properties:
+              id:
+                type: string
+              type:
+                type: string
+                enum: [wide-paddle, shrink-opponent, speed-ball, slow-ball, shield, multi-ball]
+              x:
+                type: number
+              y:
+                type: number
+              spawnedAt:
+                type: number
+        activeEffects:
+          type: array
+          description: "Currently active power-up effects"
+          items:
+            type: object
+            required: [type, playerId, side, expiresAt]
+            properties:
+              type:
+                type: string
+              playerId:
+                type: string
+              side:
+                type: string
+              expiresAt:
+                type: number
+        extraBalls:
+          type: array
+          description: "Additional balls from multi-ball power-up"
+          items:
+            type: object
+            required: [x, y, vx, vy, speed]
+            properties:
+              x:
+                type: number
+              y:
+                type: number
+              vx:
+                type: number
+              vy:
+                type: number
+              speed:
+                type: number
+        shields:
+          type: array
+          description: "Active shields on polygon sides"
+          items:
+            type: object
+            required: [sideIndex, active]
+            properties:
+              sideIndex:
+                type: integer
+              active:
+                type: boolean
+
+    TournamentDto:
+      type: object
+      required: [id, name, size, status, createdById, participants, matches]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        size: { type: integer, enum: [4, 8] }
+        status: { type: string, enum: [open, running, finished, cancelled] }
+        createdById: { type: string }
+        winnerName: { type: string, nullable: true }
+        participants:
+          type: array
+          items:
+            type: object
+            required: [playerId, displayName, seed]
+            properties:
+              playerId: { type: string }
+              displayName: { type: string }
+              seed: { type: integer }
+        matches:
+          type: array
+          items:
+            type: object
+            required: [round, slot, p1, p2, winnerId, status, roomId]
+            properties:
+              round: { type: integer }
+              slot: { type: integer }
+              p1: { type: string, nullable: true }
+              p2: { type: string, nullable: true }
+              winnerId: { type: string, nullable: true }
+              status: { type: string, enum: [pending, ready, playing, done, walkover] }
+              roomId: { type: string, nullable: true }

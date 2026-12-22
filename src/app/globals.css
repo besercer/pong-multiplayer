@@ -1,0 +1,682 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* ============================================================
+   Custom Variant: Class-based Dark Mode
+   Dark is the ONLY theme (Neon Arcade identity).
+   <html class="dark"> is set by default in layout.tsx.
+   ============================================================ */
+@custom-variant dark (&:is(.dark *));
+
+/* ============================================================
+   LAYER 1: Primitives — Raw OKLCH Values
+   These are the raw building blocks. Never use directly in
+   components — always go through the semantic layer.
+   ============================================================ */
+:root {
+  /* ── Neon Primaries (Arcade Palette) ── */
+  --neon-cyan:   oklch(0.82 0.18 195);
+  --neon-pink:   oklch(0.70 0.25 350);
+  --neon-purple: oklch(0.55 0.20 300);
+  --neon-yellow: oklch(0.85 0.18 90);
+  --neon-green:  oklch(0.78 0.20 155);
+
+  /* ── Arcade Backgrounds ── */
+  --arcade-black: oklch(0.08 0.015 280);
+  --arcade-dark:  oklch(0.13 0.015 280);
+  --arcade-mid:   oklch(0.18 0.015 280);
+
+  /* ── Glow Tokens (semi-transparent, for box-shadow/effects) ── */
+  --glow-cyan:   oklch(0.82 0.18 195 / 0.5);
+  --glow-pink:   oklch(0.70 0.25 350 / 0.5);
+  --glow-purple: oklch(0.55 0.20 300 / 0.5);
+
+  /* ── Neutral Scale (Warm-tinted grays — Hue 280) ── */
+  --neutral-50:  oklch(0.98 0.004 280);
+  --neutral-100: oklch(0.96 0.004 280);
+  --neutral-200: oklch(0.90 0.006 280);
+  --neutral-300: oklch(0.83 0.006 280);
+  --neutral-400: oklch(0.65 0.008 280);
+  --neutral-500: oklch(0.50 0.008 280);
+  --neutral-600: oklch(0.40 0.010 280);
+  --neutral-700: oklch(0.30 0.012 280);
+  --neutral-800: oklch(0.22 0.014 280);
+  --neutral-900: oklch(0.17 0.014 280);
+  --neutral-950: oklch(0.12 0.012 280);
+
+  /* ── Red (Error / Destructive — Hue 30) ── */
+  --red-400: oklch(0.70 0.19 30);
+  --red-500: oklch(0.63 0.22 30);
+  --red-600: oklch(0.55 0.22 30);
+
+  /* ── Green (Success — Hue 155) ── */
+  --green-400: oklch(0.75 0.17 155);
+  --green-500: oklch(0.68 0.19 155);
+  --green-600: oklch(0.60 0.19 155);
+
+  /* ── Amber (Warning — Hue 75) ── */
+  --yellow-400: oklch(0.85 0.14 75);
+  --yellow-500: oklch(0.80 0.16 75);
+
+  /* ── Blue (Info — Hue 250) ── */
+  --blue-400: oklch(0.70 0.15 250);
+  --blue-500: oklch(0.63 0.18 250);
+
+  /* ── Animation Tokens ── */
+  --duration-instant: 100ms;
+  --duration-fast: 150ms;
+  --duration-normal: 250ms;
+  --duration-slow: 350ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* ============================================================
+   LAYER 2: Semantics — Theme-aware Tokens
+   These map to primitives and switch per theme.
+   Components should reference these tokens.
+   ============================================================ */
+
+/* ── Neon Arcade (dark-mode-only) ── */
+:root {
+  --background: var(--arcade-black);
+  --foreground: var(--neutral-50);
+
+  --card: var(--arcade-dark);
+  --card-foreground: var(--neutral-50);
+
+  --popover: var(--arcade-dark);
+  --popover-foreground: var(--neutral-50);
+
+  --primary: var(--neon-cyan);
+  --primary-foreground: var(--neutral-50);
+
+  --secondary: var(--arcade-mid);
+  --secondary-foreground: var(--neutral-100);
+
+  --muted: var(--arcade-mid);
+  --muted-foreground: var(--neutral-400);
+
+  --accent: oklch(0.15 0.03 195);
+  --accent-foreground: var(--neon-cyan);
+
+  --destructive: var(--neon-pink);
+  --destructive-foreground: var(--neutral-50);
+
+  --border: oklch(0.22 0.02 280);
+  --input: oklch(0.22 0.02 280);
+  --ring: var(--neon-cyan);
+
+  --success: var(--green-500);
+  --warning: var(--yellow-500);
+  --info: var(--blue-500);
+
+  --accent-glow: var(--glow-cyan);
+
+  --radius: 0.5rem;
+
+  /* Charts (shadcn) — Neon palette */
+  --chart-1: var(--neon-cyan);
+  --chart-2: var(--neon-pink);
+  --chart-3: var(--neon-purple);
+  --chart-4: var(--neon-yellow);
+  --chart-5: var(--neon-green);
+
+  /* Sidebar (shadcn) */
+  --sidebar: var(--arcade-dark);
+  --sidebar-foreground: var(--neutral-50);
+  --sidebar-primary: var(--neon-cyan);
+  --sidebar-primary-foreground: var(--arcade-black);
+  --sidebar-accent: oklch(0.15 0.03 195);
+  --sidebar-accent-foreground: var(--neon-cyan);
+  --sidebar-border: oklch(0.22 0.02 280);
+  --sidebar-ring: var(--neon-cyan);
+}
+
+/* ============================================================
+   LAYER 3: Component Tokens
+   Game-specific overrides.
+   ============================================================ */
+:root {
+  --game-bg: var(--arcade-black);
+  --game-ball: var(--neutral-100);
+  --game-paddle: var(--neutral-100);
+  --game-score: var(--neon-cyan);
+  --game-net: var(--neutral-700);
+}
+
+/* ============================================================
+   Tailwind Theme Registration
+   Maps CSS custom properties to Tailwind utility classes.
+   ============================================================ */
+@theme inline {
+  /* Fonts */
+  --font-sans: var(--font-body), var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono);
+  --font-pixel: var(--font-pixel), monospace;
+
+  /* Core Colors */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+
+  /* Neon Colors (direct access for special effects) */
+  --color-neon-cyan: var(--neon-cyan);
+  --color-neon-pink: var(--neon-pink);
+  --color-neon-purple: var(--neon-purple);
+  --color-neon-yellow: var(--neon-yellow);
+  --color-neon-green: var(--neon-green);
+
+  /* Arcade Backgrounds (direct access) */
+  --color-arcade-black: var(--arcade-black);
+  --color-arcade-dark: var(--arcade-dark);
+  --color-arcade-mid: var(--arcade-mid);
+
+  /* Game-specific Colors */
+  --color-game-bg: var(--game-bg);
+  --color-game-ball: var(--game-ball);
+  --color-game-paddle: var(--game-paddle);
+  --color-game-score: var(--game-score);
+  --color-game-net: var(--game-net);
+  --color-accent-glow: var(--accent-glow);
+
+  /* Charts (shadcn) */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  /* Sidebar (shadcn) */
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Radii */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+
+  /* Shadows — Semantic Glow (follows --accent-glow) */
+  --shadow-glow-sm: 0 0 10px var(--accent-glow);
+  --shadow-glow: 0 0 20px var(--accent-glow);
+  --shadow-glow-lg: 0 0 40px var(--accent-glow);
+
+  /* Shadows — Neon (direct color glow effects) */
+  --shadow-neon-sm: 0 0 8px var(--glow-cyan), 0 0 16px var(--glow-cyan);
+  --shadow-neon-md: 0 0 12px var(--glow-cyan), 0 0 30px var(--glow-cyan);
+  --shadow-neon-lg: 0 0 20px var(--glow-cyan), 0 0 50px var(--glow-cyan), 0 0 80px var(--glow-cyan);
+  --shadow-neon-pink: 0 0 12px var(--glow-pink), 0 0 30px var(--glow-pink);
+}
+
+/* ============================================================
+   Base Styles
+   ============================================================ */
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+body {
+  font-family: var(--font-body), var(--font-geist-sans), system-ui, sans-serif;
+  font-optical-sizing: auto;
+  /* Safe-area insets for iOS notch / Dynamic Island */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* ── Touch-Target Minimum Size (44×44px — WCAG 2.5.5) ── */
+/* Only enforce on touch devices to avoid enlarging desktop UI */
+@media (pointer: coarse) {
+  button, [role="button"] {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* ── Custom Scrollbar (Neon Arcade) ── */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--neon-cyan) var(--arcade-dark);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--arcade-dark);
+}
+
+::-webkit-scrollbar-thumb {
+  background: oklch(0.45 0.10 195);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--neon-cyan);
+  box-shadow: 0 0 8px var(--glow-cyan);
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--arcade-dark);
+}
+
+/* ── Fluid Typography ── */
+/* h1, h2 use Press Start 2P (pixel font) — short text only (max ~40 chars) */
+h1, .text-h1 {
+  font-family: var(--font-pixel), monospace;
+  font-size: clamp(1.25rem, 3vw + 0.5rem, 2.25rem);
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  text-wrap: balance;
+  font-weight: 400;
+}
+
+h2, .text-h2 {
+  font-family: var(--font-pixel), monospace;
+  font-size: clamp(1rem, 2vw + 0.4rem, 1.5rem);
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  text-wrap: balance;
+  font-weight: 400;
+}
+
+/* h3, h4, body use Space Grotesk */
+h3, .text-h3 {
+  font-size: clamp(1.25rem, 2vw + 0.5rem, 1.75rem);
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  font-weight: 600;
+}
+
+h4, .text-h4 {
+  font-size: clamp(1.1rem, 1.5vw + 0.4rem, 1.35rem);
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  font-weight: 500;
+}
+
+p, .text-body {
+  line-height: 1.6;
+  text-wrap: pretty;
+  max-width: 65ch;
+}
+
+small, .text-small {
+  font-size: clamp(0.75rem, 1vw + 0.25rem, 0.875rem);
+  line-height: 1.5;
+}
+
+/* ── Focus Styles (a11y) ── */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* ── Reduced Motion ── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .crt-overlay::after {
+    display: none;
+  }
+}
+
+/* ── Selection ── */
+::selection {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+/* ============================================================
+   Arcade Background
+   Layered background for landing page:
+   1. CSS background: glow gradients (shine through hex gaps)
+   2. Canvas hex grid: dark filled hexes (z-index: 0, via component)
+   3. ::before noise: grain texture over hexes (z-index: 1)
+   4. Content sections: above everything (z-index: 2)
+   ============================================================ */
+.arcade-bg {
+  position: relative;
+  background-color: var(--arcade-black);
+  background-image:
+    /* Vignette — darker edges, draws focus to center */
+    radial-gradient(ellipse 80% 70% at 50% 35%, transparent 40%, oklch(0 0 0 / 0.5) 100%),
+    /* Cyan ambient glow — top left area (boosted for gap visibility) */
+    radial-gradient(ellipse 800px 600px at 15% 20%, oklch(0.82 0.18 195 / 0.18), transparent 70%),
+    /* Pink ambient glow — bottom right area */
+    radial-gradient(ellipse 700px 500px at 85% 75%, oklch(0.70 0.25 350 / 0.12), transparent 70%),
+    /* Purple ambient glow — center bottom */
+    radial-gradient(ellipse 500px 400px at 50% 90%, oklch(0.55 0.20 300 / 0.08), transparent 70%);
+}
+
+/* Noise texture overlay — adds grain over hex surfaces */
+.arcade-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.035;
+  pointer-events: none;
+  z-index: 1;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 200px 200px;
+}
+
+/* Content sections sit above all background layers */
+.arcade-bg > section {
+  position: relative;
+  z-index: 2;
+}
+
+/* ============================================================
+   CRT Scanline Overlay
+   Subtle retro CRT effect. Applied with class="crt-overlay".
+   Disabled when prefers-reduced-motion: reduce.
+   ============================================================ */
+.crt-overlay {
+  position: relative;
+}
+
+.crt-overlay::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    oklch(0 0 0 / 0.04) 2px,
+    oklch(0 0 0 / 0.04) 4px
+  );
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* ============================================================
+   Glow Pulse Animation
+   Used on CTA buttons for a subtle neon breathing effect.
+   ============================================================ */
+@keyframes glow-pulse {
+  0%, 100% {
+    box-shadow: 0 0 8px var(--glow-cyan), 0 0 16px var(--glow-cyan);
+  }
+  50% {
+    box-shadow: 0 0 16px var(--glow-cyan), 0 0 40px var(--glow-cyan);
+  }
+}
+
+/* ============================================================
+   Arcade Blink — hard on/off like cabinet title screens
+   ("PRESS START"). Static under reduced motion.
+   ============================================================ */
+@keyframes arcade-blink {
+  0%, 54% { opacity: 1; }
+  55%, 100% { opacity: 0; }
+}
+
+.arcade-blink {
+  animation: arcade-blink 1.4s step-end infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arcade-blink {
+    animation: none;
+  }
+}
+
+/* ============================================================
+   Marquee — arcade cabinet light strip.
+   Track holds the item list twice; shifting by -50% loops
+   seamlessly. Reduced motion: static, centered.
+   ============================================================ */
+@keyframes marquee-scroll {
+  to { transform: translateX(-50%); }
+}
+
+.marquee {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, black 8%, black 92%, transparent);
+  mask-image: linear-gradient(90deg, transparent, black 8%, black 92%, transparent);
+}
+
+.marquee-track {
+  display: inline-flex;
+  width: max-content;
+  animation: marquee-scroll 36s linear infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track {
+    animation: none;
+  }
+}
+
+/* ============================================================
+   Coin Slot — the "insert coin" CTA graphic.
+   A coin drops into the slit on a loop; edge-on squeeze as it
+   enters. Reduced motion: coin rests above the slot.
+   ============================================================ */
+.coin-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 72px;
+  padding-top: 40px;
+}
+
+.coin-slot__coin {
+  position: absolute;
+  top: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, oklch(0.92 0.16 90), oklch(0.78 0.16 80) 60%, oklch(0.62 0.14 75));
+  box-shadow: 0 0 10px oklch(0.85 0.18 90 / 0.5), inset 0 0 4px oklch(0.6 0.12 75);
+  animation: coin-drop 2.6s cubic-bezier(0.45, 0, 0.7, 1) infinite;
+}
+
+.coin-slot__panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 88px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: linear-gradient(180deg, var(--arcade-mid), var(--arcade-dark));
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.06);
+}
+
+.coin-slot__slit {
+  width: 7px;
+  height: 38px;
+  border-radius: 4px;
+  background: oklch(0.05 0.01 280);
+  box-shadow:
+    inset 0 2px 4px oklch(0 0 0 / 0.8),
+    0 0 10px oklch(0.85 0.18 90 / 0.35);
+  border: 1px solid oklch(0.85 0.18 90 / 0.25);
+}
+
+@keyframes coin-drop {
+  0% { transform: translateY(-14px) scaleX(1); opacity: 0; }
+  12% { opacity: 1; }
+  45% { transform: translateY(28px) scaleX(1); opacity: 1; }
+  62% { transform: translateY(52px) scaleX(0.28); opacity: 1; }
+  74%, 100% { transform: translateY(66px) scaleX(0.12); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coin-slot__coin {
+    animation: none;
+    transform: translateY(4px);
+  }
+}
+
+/* ============================================================
+   Bento Cards — benefit grid with a per-card neon accent.
+   Set the hue via inline style: style={{ "--bento-accent": ... }}
+   ============================================================ */
+.bento-card {
+  --bento-accent: var(--neon-cyan);
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border);
+  background: var(--card);
+  transition: border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+/* Accent hairline along the top edge, brightens on hover */
+.bento-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--bento-accent), transparent);
+  opacity: 0.35;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+/* Soft accent bloom in the top corner */
+.bento-card::after {
+  content: "";
+  position: absolute;
+  top: -60px;
+  left: -40px;
+  width: 220px;
+  height: 160px;
+  background: radial-gradient(ellipse at center, var(--bento-accent), transparent 70%);
+  opacity: 0.07;
+  pointer-events: none;
+  transition: opacity var(--duration-normal) var(--ease-out);
+}
+
+.bento-card:hover {
+  border-color: color-mix(in oklch, var(--bento-accent) 35%, var(--border));
+  box-shadow: 0 0 24px color-mix(in oklch, var(--bento-accent) 22%, transparent);
+  transform: translateY(-2px);
+}
+
+.bento-card:hover::before {
+  opacity: 0.9;
+}
+
+.bento-card:hover::after {
+  opacity: 0.14;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bento-card:hover {
+    transform: none;
+  }
+}
+
+/* ============================================================
+   Arcade Cabinets — landing features as machines in a row:
+   backlit marquee (title) → CRT screen (live content) → panel
+   (copy). Set the hue via style={{ "--cab-accent": ... }}
+   ============================================================ */
+.arcade-cab {
+  --cab-accent: var(--neon-cyan);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in oklch, var(--cab-accent) 18%, var(--border));
+  background: var(--arcade-dark);
+  transition: border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.arcade-cab:hover {
+  border-color: color-mix(in oklch, var(--cab-accent) 45%, var(--border));
+  box-shadow: 0 0 28px color-mix(in oklch, var(--cab-accent) 18%, transparent);
+}
+
+/* Backlit marquee strip — the cabinet's name sign */
+.arcade-cab__marquee {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem 1rem;
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--cab-accent);
+  text-shadow: 0 0 12px color-mix(in oklch, var(--cab-accent) 60%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklch, var(--cab-accent) 14%, var(--arcade-black)),
+    color-mix(in oklch, var(--cab-accent) 5%, var(--arcade-black))
+  );
+  border-bottom: 1px solid color-mix(in oklch, var(--cab-accent) 35%, transparent);
+  transition: text-shadow var(--duration-fast) var(--ease-out);
+}
+
+.arcade-cab:hover .arcade-cab__marquee {
+  text-shadow: 0 0 18px var(--cab-accent);
+}
+
+/* CRT screen — content sits behind the glass */
+.arcade-cab__screen {
+  position: relative;
+  flex: 1;
+  padding: 1.25rem;
+  background: var(--arcade-black);
+  box-shadow: inset 0 0 24px rgb(0 0 0 / 0.6);
+}
+
+/* Control panel — the copy strip under the glass */
+.arcade-cab__panel {
+  padding: 0.875rem 1.25rem 1rem;
+  border-top: 1px solid var(--border);
+}

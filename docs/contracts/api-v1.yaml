@@ -1,0 +1,795 @@
+openapi: 3.1.0
+info:
+  title: Pong Multiplayer API
+  version: 1.0.0
+  description: |
+    REST API for the Pong Multiplayer game.
+    Covers authentication, room management, profiles, and health checks.
+  contact:
+    name: Pong Multiplayer
+  license:
+    name: MIT
+
+servers:
+  - url: http://localhost:3000/api
+    description: Development
+  - url: https://{domain}/api
+    description: Production
+    variables:
+      domain:
+        default: pong.example.com
+
+tags:
+  - name: Auth
+    description: Registration, anonymous sessions, password reset. Login/logout handled by NextAuth.js.
+  - name: Profile
+    description: User profile, match history, and account deletion (GDPR)
+  - name: Health
+    description: Health check endpoints
+  - name: Leaderboard
+    description: Player rankings and statistics
+
+paths:
+  # ── Health ──────────────────────────────────────────────
+  /health:
+    get:
+      operationId: getHealth
+      tags: [Health]
+      summary: Health check
+      description: Returns service health status. Used by Docker healthcheck and monitoring.
+      responses:
+        "200":
+          description: Service is healthy — database and Redis probes succeeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+        "503":
+          description: Service is degraded — at least one component probe failed or timed out (2s)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  # ── Auth: Registration ──────────────────────────────────
+  /auth/register:
+    post:
+      operationId: register
+      tags: [Auth]
+      summary: Create a new user account
+      description: |
+        Registers a new user with email and password.
+        Rate limited: 3 registrations per hour per IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: User created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+          headers:
+            Set-Cookie:
+              description: NextAuth session JWT cookie
+              schema:
+                type: string
+        "400":
+          description: Validation error (invalid email, weak password, etc.)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Email already registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "429":
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+  # ── Auth: NextAuth Endpoints ────────────────────────────
+  /auth/{nextauth+}:
+    post:
+      operationId: nextAuthHandler
+      tags: [Auth]
+      summary: NextAuth.js catch-all handler
+      description: |
+        Handles login (credentials), logout, CSRF token, and session queries.
+        Managed by NextAuth.js — see NextAuth docs for full protocol.
+      parameters:
+        - name: nextauth
+          in: path
+          required: true
+          schema:
+            type: string
+          description: "NextAuth action path (e.g., callback/credentials, signout, csrf)"
+      responses:
+        "200":
+          description: NextAuth response (varies by action)
+
+  # NOTE: Login (POST /auth/login) and logout (POST /auth/logout) are handled
+  # by NextAuth.js via /auth/[...nextauth] catch-all. No separate REST endpoints.
+  # Session info is obtained via NextAuth's useSession() hook, not a REST endpoint.
+
+  # ── Auth: Anonymous Session ─────────────────────────────
+  /auth/anonymous:
+    post:
+      operationId: createAnonymousSession
+      tags: [Auth]
+      summary: Create anonymous play session
+      description: |
+        Creates an ephemeral session for playing without registration.
+        Session stored in Redis with 24h TTL.
+        Auto-generates a Guest-XXXX display name.
+      responses:
+        "201":
+          description: Anonymous session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnonymousSessionResponse"
+          headers:
+            Set-Cookie:
+              description: "pong-anon-session cookie (httpOnly, Secure, SameSite=Lax)"
+              schema:
+                type: string
+        "429":
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+  # ── Auth: Forgot Password ───────────────────────────────
+  /auth/forgot-password:
+    post:
+      operationId: forgotPassword
+      tags: [Auth]
+      summary: Request a password reset link
+      description: |
+        Generates a password reset token for the given email address.
+        Token is valid for 1 hour, single-use, and invalidates previous tokens.
+        In dev mode, the reset link is logged to the server console.
+        Always returns 200 to prevent email enumeration.
+        Rate limited: 5 requests per hour per IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ForgotPasswordRequest"
+      responses:
+        "200":
+          description: Request acknowledged (always returns success to prevent email enumeration)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "If an account with that email exists, a reset link has been sent."
+        "400":
+          description: Validation error (invalid email format)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "429":
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+  # ── Auth: Reset Password ───────────────────────────────
+  /auth/reset-password:
+    post:
+      operationId: resetPassword
+      tags: [Auth]
+      summary: Reset password using a valid token
+      description: |
+        Validates the reset token and updates the user's password.
+        Token must be unused and not expired (1 hour TTL).
+        Password is hashed with bcrypt (cost 12).
+        Rate limited: 5 requests per hour per IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPasswordRequest"
+      responses:
+        "200":
+          description: Password reset successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Password has been reset successfully."
+        "400":
+          description: Validation error or invalid/expired/used token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "429":
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+  # ── Leaderboard ───────────────────────────────────────
+  /leaderboard:
+    get:
+      operationId: getLeaderboard
+      tags: [Leaderboard]
+      summary: Get player rankings
+      description: |
+        Returns ranked players sorted by wins, win rate, total matches, total score, or ELO rating.
+        Supports filtering by game mode (1v1, ai, 2v2).
+        Uses raw SQL aggregation with LIMIT at DB level.
+      parameters:
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [wins, winRate, totalMatches, totalScore, rating]
+            default: wins
+        - name: mode
+          in: query
+          description: Filter by game mode
+          schema:
+            type: string
+            enum: ["1v1", "ai", "2v2", "polygon"]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Leaderboard data
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/LeaderboardEntry"
+                  meta:
+                    type: object
+                    required: [total, sort, mode, limit]
+                    properties:
+                      total:
+                        type: integer
+                      sort:
+                        type: string
+                      mode:
+                        type: string
+                      limit:
+                        type: integer
+
+  # NOTE: Room management (create, list, join, delete) is WebSocket-only.
+  # See docs/contracts/websocket-v1.yaml for room:create, game:join, etc.
+  # No REST endpoints exist for room operations.
+
+  # ── Replays (PONG-34) ───────────────────────────────────
+  /replays/{matchId}:
+    get:
+      operationId: getReplay
+      tags: [Replays]
+      summary: Get the recorded snapshot replay of a finished match
+      description: |
+        Returns 10Hz GameState snapshots plus match metadata (ADR-0017).
+        Replays exist for rect-mode matches only and are retained for 30 days.
+      parameters:
+        - name: matchId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Replay payload
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [version, meta, snapshots]
+                    properties:
+                      version:
+                        type: integer
+                      meta:
+                        type: object
+                        required: [mapTheme, gameMode, scoreLimit, players]
+                        properties:
+                          mapTheme: { type: string }
+                          gameMode: { type: string }
+                          scoreLimit: { type: integer }
+                          players:
+                            type: array
+                            items:
+                              type: object
+                              required: [side, displayName]
+                              properties:
+                                side: { type: string }
+                                displayName: { type: string }
+                      snapshots:
+                        type: array
+                        description: GameState objects at 10Hz
+                        items:
+                          type: object
+        "404":
+          description: No replay stored (unknown match, polygon match, or expired)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+  # ── Profile ─────────────────────────────────────────────
+  /profile/achievements:
+    get:
+      operationId: getProfileAchievements
+      tags: [Profile]
+      summary: Get the full achievement catalog with the caller's unlock state
+      description: |
+        Returns all achievements from the code catalog (PONG-31); unlockedAt is
+        null for achievements the authenticated user has not unlocked yet.
+      responses:
+        "200":
+          description: Achievement list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, icon, unlockedAt]
+                      properties:
+                        id:
+                          type: string
+                        icon:
+                          type: string
+                        unlockedAt:
+                          type: string
+                          format: date-time
+                          nullable: true
+                  meta:
+                    type: object
+                    required: [total, unlocked]
+                    properties:
+                      total:
+                        type: integer
+                      unlocked:
+                        type: integer
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+  /profile:
+    get:
+      operationId: getProfile
+      tags: [Profile]
+      summary: Get own profile with stats
+      description: Registered users only. Anonymous users receive 403.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Profile with stats
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Profile"
+        "403":
+          description: Anonymous users cannot access profiles
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+    delete:
+      operationId: deleteProfile
+      tags: [Profile]
+      summary: Delete own account (GDPR Art. 17)
+      description: |
+        Permanently deletes the user's account and all associated data.
+        Removes user record, match history, and any active sessions.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Account deleted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Account deleted successfully"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+  /profile/matches:
+    get:
+      operationId: getMatchHistory
+      tags: [Profile]
+      summary: Get match history (cursor-paginated)
+      description: Registered users only.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: cursor
+          in: query
+          description: Match ID cursor for keyset pagination
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Match history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/MatchResult"
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+        "403":
+          description: Anonymous users cannot access match history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+# ── Components ──────────────────────────────────────────
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: next-auth.session-token
+      description: NextAuth.js JWT session cookie (registered users)
+    anonCookie:
+      type: apiKey
+      in: cookie
+      name: pong-anon-session
+      description: Anonymous session cookie (UUID, validated against Redis)
+
+  schemas:
+    # ── Health ──────────────────────────────────────────
+    HealthStatus:
+      type: object
+      required: [status, components, timestamp]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        components:
+          type: object
+          required: [database, redis]
+          properties:
+            database:
+              type: string
+              enum: [ok, error]
+            redis:
+              type: string
+              enum: [ok, error]
+        timestamp:
+          type: string
+          format: date-time
+
+    # ── Auth Requests ───────────────────────────────────
+    RegisterRequest:
+      type: object
+      required: [email, password, displayName]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+          description: "Normalized to lowercase, trimmed"
+          example: player@example.com
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: "Min 8 chars. Hashed with bcrypt (cost 12)"
+          example: "s3cur3P@ssw0rd"
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 50
+          pattern: "^[a-zA-Z0-9 _-]+$"
+          description: "Alphanumeric + spaces, underscores, hyphens"
+          example: ProGamer42
+
+    # NOTE: LoginRequest removed — login handled by NextAuth /auth/[...nextauth]
+
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          description: "Email address of the account to reset. Normalized to lowercase, trimmed."
+          example: player@example.com
+
+    ResetPasswordRequest:
+      type: object
+      required: [token, password]
+      properties:
+        token:
+          type: string
+          description: "UUID reset token from the reset link"
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: "New password. Hashed with bcrypt (cost 12)."
+          example: "n3wS3cur3P@ss"
+
+    # ── Auth Responses ──────────────────────────────────
+    AuthResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [id, displayName, email, isAnonymous]
+          properties:
+            id:
+              type: string
+              description: CUID
+              example: cm5abc123def456
+            displayName:
+              type: string
+              example: ProGamer42
+            email:
+              type: string
+              format: email
+              example: player@example.com
+            isAnonymous:
+              type: boolean
+              example: false
+
+    AnonymousSessionResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [id, displayName, isAnonymous, expiresAt]
+          properties:
+            id:
+              type: string
+              format: uuid
+              description: Anonymous session UUID
+              example: "550e8400-e29b-41d4-a716-446655440000"
+            displayName:
+              type: string
+              description: "Auto-generated Guest-XXXX name"
+              example: Guest-a3f2
+            isAnonymous:
+              type: boolean
+              example: true
+            expiresAt:
+              type: string
+              format: date-time
+              description: Session expiry (24h from creation)
+
+    # NOTE: PlayerSession, Room, PlayerInfo, CreateRoomRequest schemas removed.
+    # Room management is WebSocket-only — see websocket-v1.yaml for RoomInfo schema.
+
+    LeaderboardEntry:
+      type: object
+      required: [rank, id, displayName, totalMatches, wins, losses, winRate, totalScore]
+      properties:
+        rank:
+          type: integer
+        id:
+          type: string
+        displayName:
+          type: string
+        paddleColor:
+          type: string
+          nullable: true
+        totalMatches:
+          type: integer
+        wins:
+          type: integer
+        losses:
+          type: integer
+        winRate:
+          type: number
+          format: float
+          description: "Win percentage (0-100)"
+        totalScore:
+          type: integer
+        rating:
+          type: integer
+          nullable: true
+          description: "ELO rating for 1v1 (ADR-0015); null if the player has no rated matches"
+
+    # ── Profile ─────────────────────────────────────────
+    Profile:
+      type: object
+      required: [id, displayName, email, stats, createdAt]
+      properties:
+        id:
+          type: string
+        displayName:
+          type: string
+        email:
+          type: string
+          format: email
+        stats:
+          type: object
+          required: [totalMatches, wins, losses, winRate]
+          properties:
+            totalMatches:
+              type: integer
+            wins:
+              type: integer
+            losses:
+              type: integer
+            winRate:
+              type: number
+              format: float
+              description: "Win percentage (0-100)"
+        createdAt:
+          type: string
+          format: date-time
+
+    MatchResult:
+      type: object
+      required: [id, roomId, player1, player2, winnerId, scoreLimit, duration, completedAt]
+      properties:
+        id:
+          type: string
+        roomId:
+          type: string
+          format: uuid
+        player1:
+          type: object
+          required: [id, displayName, score]
+          properties:
+            id:
+              type: string
+            displayName:
+              type: string
+            score:
+              type: integer
+        player2:
+          type: object
+          required: [id, displayName, score]
+          properties:
+            id:
+              type: string
+            displayName:
+              type: string
+            score:
+              type: integer
+        winnerId:
+          type: string
+        scoreLimit:
+          type: integer
+        duration:
+          type: integer
+          description: Match duration in seconds
+        completedAt:
+          type: string
+          format: date-time
+
+    # ── Pagination ──────────────────────────────────────
+    PaginationMeta:
+      type: object
+      required: [hasMore]
+      properties:
+        hasMore:
+          type: boolean
+        nextCursor:
+          type: string
+          nullable: true
+          description: "Cursor for next page. null if no more results."
+        totalCount:
+          type: integer
+          description: "Total count (only provided when feasible)"
+
+    # ── Error (RFC 9457 Problem Details) ────────────────
+    ProblemDetail:
+      type: object
+      required: [type, title, status, requestId]
+      properties:
+        type:
+          type: string
+          format: uri
+          description: "Error type URI (e.g., /errors/validation)"
+          example: "/errors/validation"
+        title:
+          type: string
+          description: "Short human-readable summary"
+          example: Validation Error
+        status:
+          type: integer
+          description: HTTP status code
+          example: 400
+        detail:
+          type: string
+          description: "Human-readable explanation"
+          example: "Email format is invalid"
+        instance:
+          type: string
+          description: "URI reference for this specific occurrence"
+        requestId:
+          type: string
+          description: "Unique request identifier for debugging"
+          example: req_cm5abc123
+        errors:
+          type: array
+          description: "Field-level validation errors"
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+                example: email
+              message:
+                type: string
+                example: "Must be a valid email address"
+              code:
+                type: string
+                example: invalid_format
