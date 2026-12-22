@@ -612,24 +612,20 @@ components:
       properties:
         data:
           type: object
-          required: [id, displayName, isAnonymous, expiresAt]
+          required: [playerId, displayName, createdAt]
           properties:
-            id:
+            playerId:
               type: string
               format: uuid
-              description: Anonymous session UUID
+              description: Public player ID. The secret session ID is only in the cookie.
               example: "550e8400-e29b-41d4-a716-446655440000"
             displayName:
               type: string
               description: "Auto-generated Guest-XXXX name"
               example: Guest-a3f2
-            isAnonymous:
-              type: boolean
-              example: true
-            expiresAt:
-              type: string
-              format: date-time
-              description: Session expiry (24h from creation)
+            createdAt:
+              type: integer
+              description: Unix timestamp in milliseconds; the session expires 24h later
 
     # NOTE: PlayerSession, Room, PlayerInfo, CreateRoomRequest schemas removed.
     # Room management is WebSocket-only — see websocket-v1.yaml for RoomInfo schema.

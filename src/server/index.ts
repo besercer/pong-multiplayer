@@ -161,7 +161,7 @@ wss.on("connection", async (ws: WebSocket, req: IncomingMessage) => {
     try {
       const anonSession = await getAnonymousSession(anonSessionId);
       if (anonSession) {
-        client.playerId = anonSession.sessionId;
+        client.playerId = anonSession.playerId;
         client.displayName = anonSession.displayName;
         logger.info(
           { displayName: anonSession.displayName, ip: maskIp(ip) },
