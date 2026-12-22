@@ -44,28 +44,35 @@ let anonSession: Promise<void> | null = null;
 
 /**
  * Ensure anonymous session cookie exists before WS connects.
- * Callers share one request: a second POST would replace the cookie, and with it
- * the player's identity, after the socket is already open.
+ * Parallel callers share one request, and tabs take turns: a second POST would
+ * replace the cookie, and with it the player's identity, after the socket is
+ * already open. Every new connect checks again because sessions expire.
  */
 export function ensureAnonymousSession(): Promise<void> {
-  anonSession ??= requestAnonymousSession().then((ok) => {
-    if (!ok) anonSession = null; // retry on the next connect
+  anonSession ??= withTabLock(requestAnonymousSession).finally(() => {
+    anonSession = null;
   });
   return anonSession;
 }
 
-async function requestAnonymousSession(): Promise<boolean> {
+async function withTabLock(task: () => Promise<void>): Promise<void> {
+  // Web Locks are missing on insecure origins
+  const locks = globalThis.navigator?.locks;
+  await (locks ? locks.request("pong-anon-session", task) : task());
+}
+
+async function requestAnonymousSession(): Promise<void> {
   try {
     // Check if session already exists
     const check = await fetch("/api/auth/anonymous");
+    // On a server error the existing session may well be valid — keep it
+    if (!check.ok) return;
     const { data } = await check.json();
-    if (data?.playerId) return true;
+    if (data?.playerId) return;
     // Create new anonymous session
-    const created = await fetch("/api/auth/anonymous", { method: "POST" });
-    return created.ok;
+    await fetch("/api/auth/anonymous", { method: "POST" });
   } catch {
     // Non-blocking — WS will fall back to random UUID
-    return false;
   }
 }
 
